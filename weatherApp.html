@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Weather App</title>
+  </head>
+  <style>
+    * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif; 
+     background-color: rgb(26, 58, 61);
+
+    }
+
+    .input-container{
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 5px;git stats
+        background-color: slategrey;
+        height: 50px;
+        width: auto;
+    }
+
+    .weather-container{
+        display: flex;
+        flex-direction: row;
+        justify-content: center;
+        align-items: center;
+        gap: 50px;
+       color: azure;
+        height: 800px;
+        width: auto;
+    }
+    #button{
+        background-color: white;
+        cursor: pointer;
+        border-radius: 5px;
+        margin: 5px;
+        border:none
+    }
+    .temperature{
+        font-size: 30px;
+        text-align: center;
+    }
+    .location-data{
+        gap: 25px;
+        font-size: 20px;
+        text-align: center;
+    }
+    .weather-status{
+        gap: 10px;
+        font-size: 20px;
+        text-align: center;
+    }
+    .location{
+        font-weight: bold;
+        font-size: 30px;
+    }
+    .condition{
+        font-weight: bold;
+        font-size: 25px;
+    }
+  </style>
+  <body>
+    <header>
+      <div class="input-container">
+        <input type="text" name="" id="ipt" placeholder="Enter location..." style="background-color: rgb(239, 229, 229); border: none; height: 40px; width:200px;border-radius:10px"/>
+        <button id="button" style="width: 70px; height:40px;background-color:rgb(212, 238, 84);border-radius:30px">Search</button>
+      </div>
+    </header>
+    <main>
+      <div class="weather-container">
+        <div class="temperature">12.5 °C</div>
+        <div class="location-data">
+          <div class="location">Delhi</div>
+          <span class="time">9:15</span>
+          <span class="day">Friday</span>
+          <span class="date">2026-01-30</span>
+        </div>
+        <div class="weather-status">
+          <div class="icon">
+            <img
+              src=https://png.pngtree.com/element_our/20190528/ourmid/pngtree-weather-icon-image_1175001.jpg height="80px" width="80px"
+              alt="weather-status-icon"
+            />
+          </div>
+          <div class="condition">Sunny</div>
+        </div>
+      </div>
+    </main>
+    <script>
+       let btn=document.querySelector("#button");
+       let input=document.querySelector("#ipt");
+       btn.addEventListener("click", ()=>{
+        alert("I clicked button");
+       })
+    </script>
+  </body>
+</html>
