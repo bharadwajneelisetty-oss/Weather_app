@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Find current conditions and a five-day forecast for cities worldwide.">
+  <title>Weather App</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; color: #f2f9f8; background: #102728; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at top right, #235854, transparent 65%); min-height: 100vh; }
+    main { width: min(54rem, 100% - 2rem); margin: auto; padding: clamp(2rem, 6vw, 4.5rem) 0 2rem; }
+    h1 { font-size: clamp(2.5rem, 8vw, 4rem); letter-spacing: -.05em; margin: 0; }
+    h2 { margin: 0 0 .75rem; }
+    p { color: #c3d8d5; }
+    label { display: block; font-weight: 650; margin-bottom: .5rem; }
+    form { margin-top: 2rem; }
+    .search { display: flex; flex-wrap: wrap; gap: .65rem; }
+    input, button { font: inherit; border-radius: .65rem; padding: .75rem 1rem; }
+    input { flex: 1 1 13rem; min-width: 0; background: #142f31; color: inherit; border: 1px solid #7eaaa3; }
+    button { border: 1px solid transparent; background: #d4ee54; color: #152626; font-weight: 700; cursor: pointer; }
+    button:hover { background: #e6f686; }
+    :focus-visible { outline: 3px solid #d4ee54; outline-offset: 3px; }
+    #status { min-height: 1.5em; }
+    #places { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; list-style: none; }
+    #places button { background: #183f3d; color: #f2f9f8; border-color: #7eaaa3; text-align: left; }
+    #places button:hover { background: #295954; }
+    .card { border: 1px solid #527e78; border-radius: 1rem; padding: clamp(1rem, 4vw, 1.7rem); background: #142f31; margin: 1.25rem 0; }
+    .temperature { font-size: clamp(2.5rem, 8vw, 4.5rem); font-weight: 750; line-height: 1.1; }
+    #condition { font-size: 1.15rem; margin: .5rem 0; }
+    dl, #days { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: .75rem; }
+    dt, .day-condition { color: #c3d8d5; }
+    dd { margin: .25rem 0 0; font-weight: 650; }
+    #days { padding: 0; margin: 0; list-style: none; }
+    #days li { background: #204341; border-radius: .65rem; padding: .8rem; }
+    #days li > * { display: block; margin: 0 0 .35rem; }
+    #days li > :last-child { margin-bottom: 0; }
+    a { color: #d4ee54; }
+    footer { font-size: .9rem; color: #c3d8d5; margin-top: 2rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Weather App</h1>
+      <p>Find current conditions and a five-day forecast for a city.</p>
+    </header>
+    <form id="search">
+      <label for="city">City name</label>
+      <div class="search">
+        <input id="city" type="search" placeholder="e.g. Hyderabad" maxlength="100">
+        <button type="submit">Search</button>
+      </div>
+    </form>
+    <p id="status" role="status"></p>
+    <section id="matches" aria-labelledby="matches-title" hidden>
+      <h2 id="matches-title">Choose a location</h2>
+      <ul id="places"></ul>
+    </section>
+    <div id="forecast" hidden>
+      <section class="card" aria-labelledby="location">
+        <h2 id="location"></h2>
+        <div class="temperature" id="temperature"></div>
+        <p id="condition"></p>
+        <dl>
+          <div><dt>Feels like</dt><dd id="feels"></dd></div>
+          <div><dt>Humidity</dt><dd id="humidity"></dd></div>
+          <div><dt>Wind</dt><dd id="wind"></dd></div>
+        </dl>
+        <p id="updated"></p>
+      </section>
+      <section class="card" aria-labelledby="forecast-title">
+        <h2 id="forecast-title">Five-day forecast</h2>
+        <ul id="days"></ul>
+      </section>
+    </div>
+    <noscript>Enable JavaScript to search for a city and view its forecast.</noscript>
+    <footer>Weather data by <a href="https://open-meteo.com/">Open-Meteo</a>.</footer>
+  </main>
+  <script>
+"use strict";
+
+const status = document.querySelector("#status");
+const city = document.querySelector("#city");
+const matches = document.querySelector("#matches");
+const places = document.querySelector("#places");
+const forecast = document.querySelector("#forecast");
+const days = document.querySelector("#days");
+const dayFormat = new Intl.DateTimeFormat("en", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+
+const conditions = {
+  0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+  45: "Fog", 48: "Freezing fog",
+  51: "Light drizzle", 53: "Moderate drizzle", 55: "Heavy drizzle",
+  56: "Light freezing drizzle", 57: "Heavy freezing drizzle",
+  61: "Light rain", 63: "Moderate rain", 65: "Heavy rain",
+  66: "Light freezing rain", 67: "Heavy freezing rain",
+  71: "Light snow", 73: "Moderate snow", 75: "Heavy snow", 77: "Snow grains",
+  80: "Light rain showers", 81: "Moderate rain showers", 82: "Heavy rain showers",
+  85: "Light snow showers", 86: "Heavy snow showers",
+  95: "Thunderstorm", 96: "Thunderstorm with light hail", 99: "Thunderstorm with heavy hail"
+};
+
+let activeRequest;
+
+function startRequest(message) {
+  activeRequest?.abort();
+  activeRequest = new AbortController();
+  status.textContent = message;
+  return activeRequest.signal;
+}
+
+async function requestJson(endpoint, parameters, signal) {
+  const url = new URL(endpoint);
+  url.search = new URLSearchParams(parameters);
+  const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) });
+  if (!response.ok) throw new Error("Open-Meteo returned an error");
+  return response.json();
+}
+
+function locationName(place) {
+  return [...new Set([place.name, place.admin1, place.country].filter(Boolean))].join(", ");
+}
+
+function describe(code) {
+  return conditions[code] ?? "Conditions unavailable";
+}
+
+function measurement(value, units) {
+  return Number.isFinite(value) ? `${Math.round(value)}${units}` : "Unavailable";
+}
+
+async function showWeather(place) {
+  const name = locationName(place);
+  const signal = startRequest(`Loading weather for ${name}…`);
+  forecast.hidden = true;
+
+  try {
+    const data = await requestJson("https://api.open-meteo.com/v1/forecast", {
+      latitude: place.latitude,
+      longitude: place.longitude,
+      current: "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
+      daily: "weather_code,temperature_2m_max,temperature_2m_min",
+      timezone: "auto",
+      forecast_days: "5"
+    }, signal);
+    if (signal.aborted) return;
+
+    const { current, daily } = data;
+    if (!current || !Array.isArray(daily?.time) || daily.time.length === 0) {
+      throw new Error("Forecast data is missing");
+    }
+
+    document.querySelector("#location").textContent = name;
+    document.querySelector("#temperature").textContent = measurement(current.temperature_2m, " °C");
+    document.querySelector("#condition").textContent = describe(current.weather_code);
+    document.querySelector("#feels").textContent = measurement(current.apparent_temperature, " °C");
+    document.querySelector("#humidity").textContent = measurement(current.relative_humidity_2m, "%");
+    document.querySelector("#wind").textContent = measurement(current.wind_speed_10m, " km/h");
+    document.querySelector("#updated").textContent = current.time
+      ? `Conditions at ${current.time.replace("T", " ")} local time`
+      : "";
+
+    days.replaceChildren(...daily.time.map((date, index) => {
+      const item = document.createElement("li");
+      const day = document.createElement("time");
+      day.dateTime = date;
+      day.textContent = dayFormat.format(new Date(`${date}T00:00:00Z`));
+      const summary = document.createElement("span");
+      summary.className = "day-condition";
+      summary.textContent = describe(daily.weather_code?.[index]);
+      const range = document.createElement("strong");
+      const high = measurement(daily.temperature_2m_max?.[index], " °C");
+      const low = measurement(daily.temperature_2m_min?.[index], " °C");
+      range.textContent = `High ${high} · Low ${low}`;
+      item.append(day, summary, range);
+      return item;
+    }));
+    forecast.hidden = false;
+    status.textContent = `Weather loaded for ${name}.`;
+  } catch (error) {
+    if (!signal.aborted) status.textContent = "Weather is unavailable right now. Select the location again or retry the search.";
+  }
+}
+
+document.querySelector("#search").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = city.value.trim();
+  const signal = startRequest("Searching for locations…");
+  matches.hidden = true;
+  places.replaceChildren();
+  forecast.hidden = true;
+  if (name.length < 2) {
+    status.textContent = "Enter at least two characters for a city name.";
+    city.focus();
+    return;
+  }
+
+  try {
+    const data = await requestJson("https://geocoding-api.open-meteo.com/v1/search", {
+      name, count: "5", language: "en", format: "json"
+    }, signal);
+    if (signal.aborted) return;
+
+    const results = (data.results ?? []).filter(
+      (place) => Number.isFinite(place.latitude) && Number.isFinite(place.longitude)
+    );
+    if (!results.length) {
+      status.textContent = "No matching cities. Check the spelling or try a nearby city.";
+      return;
+    }
+
+    if (results.length === 1) {
+      await showWeather(results[0]);
+      return;
+    }
+
+    for (const place of results) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = locationName(place);
+      button.addEventListener("click", () => showWeather(place));
+      const item = document.createElement("li");
+      item.append(button);
+      places.append(item);
+    }
+    matches.hidden = false;
+    status.textContent = `${results.length} locations found. Choose one to view the weather.`;
+  } catch (error) {
+    if (!signal.aborted) status.textContent = "City search is unavailable right now. Try again in a moment.";
+  }
+});
+</script>
+</body>
+</html>
